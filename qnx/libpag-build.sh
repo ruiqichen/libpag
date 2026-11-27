@@ -64,6 +64,9 @@ cmake -S "$source_dir" -B "$work_dir/build" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$source_dir/qnx/nto_aarch64.cmake" \
     -DCMAKE_ASM_COMPILER="$QNX_HOST/usr/bin/ntoaarch64-gcc" \
     -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_VISIBILITY_PRESET=hidden \
+    -DCMAKE_CXX_VISIBILITY_PRESET=hidden \
+    -DCMAKE_VISIBILITY_INLINES_HIDDEN=ON \
     -DCMAKE_PREFIX_PATH="$qt_target_path" \
     -DQT_HOST_PATH="$qt_host_path" \
     -DTGFX_DIR="$source_dir/third_party/tgfx" \
@@ -74,24 +77,47 @@ cmake -S "$source_dir" -B "$work_dir/build" -G Ninja \
     -DPAG_USE_WEBP_DECODE=ON -DPAG_USE_WEBP_ENCODE=OFF
 cmake --build "$work_dir/build" --target pag --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-8}"
 
-mkdir -p "$sdk_dir/include" "$sdk_dir/lib" "$sdk_dir/licenses"
-cp -R "$source_dir/include/pag" "$sdk_dir/include"
-cp "$work_dir/build/libpag.a" "$sdk_dir/lib"
+fork_tag=$(git -C "$repo_dir" describe --tags --exact-match "$revision" 2>/dev/null || echo "untagged")
+staging_sdk=$(mktemp -d "$work_dir/sdk.XXXXXX")
+trap 'rm -rf -- "$staging_sdk"' EXIT
+
+mkdir -p "$staging_sdk/include" "$staging_sdk/lib" "$staging_sdk/licenses"
+cp -R "$source_dir/include/pag" "$staging_sdk/include"
+cp "$work_dir/build/libpag.a" "$staging_sdk/lib"
+cat > "$staging_sdk/BUILD_INFO.txt" <<EOF
+upstream: https://github.com/Tencent/libpag/tree/ef3fa3db8a532967ba3c21aa0a22005be51ccfe3
+fork_repo: https://github.com/ruiqichen/libpag
+fork_tag: $fork_tag
+fork_commit: $revision
+platform: nto_aarch64 (QNX 7.1, Qt 6.7)
+build_type: Release
+visibility: hidden
+script: qnx/libpag-build.sh
+EOF
 deps="$source_dir/third_party"
 tgfx_deps="$deps/tgfx/third_party"
-cp "$source_dir/LICENSE.txt" "$sdk_dir/licenses/libpag.txt"
-cp "$deps/tgfx/LICENSE.txt" "$sdk_dir/licenses/tgfx.txt"
-cp "$deps/libavc/NOTICE" "$sdk_dir/licenses/libavc.txt"
-cp "$deps/lz4/lib/LICENSE" "$sdk_dir/licenses/lz4.txt"
-cp "$tgfx_deps/pathkit/LICENSE" "$sdk_dir/licenses/pathkit.txt"
-cp "$tgfx_deps/skcms/LICENSE" "$sdk_dir/licenses/skcms.txt"
-cp "$tgfx_deps/concurrentqueue/LICENSE.md" "$sdk_dir/licenses/concurrentqueue.txt"
-cp "$tgfx_deps/highway/LICENSE" "$sdk_dir/licenses/highway.txt"
-cp "$tgfx_deps/highway/LICENSE-BSD3" "$sdk_dir/licenses/highway-bsd3.txt"
-cp "$tgfx_deps/freetype/docs/FTL.TXT" "$sdk_dir/licenses/freetype.txt"
-cp "$tgfx_deps/libpng/LICENSE" "$sdk_dir/licenses/libpng.txt"
-cp "$tgfx_deps/libwebp/COPYING" "$sdk_dir/licenses/libwebp.txt"
-cp "$tgfx_deps/libwebp/PATENTS" "$sdk_dir/licenses/libwebp-patents.txt"
-cp "$tgfx_deps/libjpeg-turbo/LICENSE.md" "$sdk_dir/licenses/libjpeg-turbo.txt"
-cp "$tgfx_deps/libjpeg-turbo/README.ijg" "$sdk_dir/licenses/libjpeg-turbo-ijg.txt"
+cp "$source_dir/LICENSE.txt" "$staging_sdk/licenses/libpag.txt"
+cp "$deps/tgfx/LICENSE.txt" "$staging_sdk/licenses/tgfx.txt"
+cp "$deps/libavc/NOTICE" "$staging_sdk/licenses/libavc.txt"
+cp "$deps/lz4/lib/LICENSE" "$staging_sdk/licenses/lz4.txt"
+cp "$tgfx_deps/pathkit/LICENSE" "$staging_sdk/licenses/pathkit.txt"
+cp "$tgfx_deps/skcms/LICENSE" "$staging_sdk/licenses/skcms.txt"
+cp "$tgfx_deps/concurrentqueue/LICENSE.md" "$staging_sdk/licenses/concurrentqueue.txt"
+cp "$tgfx_deps/highway/LICENSE" "$staging_sdk/licenses/highway.txt"
+cp "$tgfx_deps/highway/LICENSE-BSD3" "$staging_sdk/licenses/highway-bsd3.txt"
+cp "$tgfx_deps/freetype/docs/FTL.TXT" "$staging_sdk/licenses/freetype.txt"
+cp "$tgfx_deps/libpng/LICENSE" "$staging_sdk/licenses/libpng.txt"
+cp "$tgfx_deps/libwebp/COPYING" "$staging_sdk/licenses/libwebp.txt"
+cp "$tgfx_deps/libwebp/PATENTS" "$staging_sdk/licenses/libwebp-patents.txt"
+cp "$tgfx_deps/libjpeg-turbo/LICENSE.md" "$staging_sdk/licenses/libjpeg-turbo.txt"
+cp "$tgfx_deps/libjpeg-turbo/README.ijg" "$staging_sdk/licenses/libjpeg-turbo-ijg.txt"
+
+mkdir -p "$sdk_dir/include" "$sdk_dir/lib" "$sdk_dir/licenses"
+rm -rf -- "$sdk_dir/include/pag" "$sdk_dir/licenses"
+mv "$staging_sdk/include/pag" "$sdk_dir/include/pag"
+mv "$staging_sdk/lib/libpag.a" "$sdk_dir/lib/libpag.a"
+mv "$staging_sdk/licenses" "$sdk_dir/licenses"
+mv "$staging_sdk/BUILD_INFO.txt" "$sdk_dir/BUILD_INFO.txt"
+rm -rf -- "$staging_sdk"
+trap - EXIT
 printf 'libpag SDK: %s\n' "$sdk_dir"
