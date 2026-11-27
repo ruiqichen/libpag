@@ -1,0 +1,119 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -482 +482,5 @@
+-    list(APPEND PAG_STATIC_VENDORS libavc)
++    set(ARCH arm64)
++    add_subdirectory(third_party/libavc EXCLUDE_FROM_ALL)
++    list(APPEND PAG_STATIC_LIBS $<TARGET_FILE:libavcdec>)
++    list(APPEND PAG_DEPEND_TARGETS libavcdec)
++    list(APPEND PAG_DEFINES QNX)
+@@ -794,2 +798,7 @@
+-    list(APPEND PAG_SHARED_LIBS dl)
+-    list(APPEND PAG_COMPILE_OPTIONS -fPIC -pthread)
++    if (NOT CMAKE_SYSTEM_NAME STREQUAL "QNX")
++        list(APPEND PAG_SHARED_LIBS dl)
++    endif ()
++    list(APPEND PAG_COMPILE_OPTIONS -fPIC)
++    if (NOT CMAKE_SYSTEM_NAME STREQUAL "QNX")
++        list(APPEND PAG_COMPILE_OPTIONS -pthread)
++    endif ()
+--- a/third_party/tgfx/CMakeLists.txt
++++ b/third_party/tgfx/CMakeLists.txt
+@@ -301 +301 @@
+-    list(APPEND TGFX_INCLUDES third_party/out/libjpeg-turbo/${INCLUDE_ENTRY})
++    list(APPEND TGFX_INCLUDES third_party/libjpeg-turbo ${CMAKE_CURRENT_BINARY_DIR}/third_party/libjpeg-turbo)
+@@ -316 +316 @@
+-    list(APPEND TGFX_INCLUDES third_party/out/libpng/${INCLUDE_ENTRY})
++    list(APPEND TGFX_INCLUDES third_party/libpng ${CMAKE_CURRENT_BINARY_DIR}/third_party/libpng)
+@@ -327,5 +326,0 @@
+-endif ()
+-
+-if (TGFX_USE_ZLIB)
+-    list(APPEND TGFX_STATIC_VENDORS zlib)
+-    list(APPEND TGFX_INCLUDES third_party/out/zlib/${INCLUDE_ENTRY})
+@@ -456 +451 @@
+-if (NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/shaderc/third_party/glslang)
++if ((TGFX_USE_VULKAN OR TGFX_USE_D3D12 OR TGFX_USE_WEBGPU) AND NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/shaderc/third_party/glslang)
+@@ -725,2 +720,7 @@
+-    list(APPEND TGFX_SHARED_LIBS dl)
+-    list(APPEND TGFX_COMPILE_OPTIONS -fPIC -pthread)
++    if (NOT CMAKE_SYSTEM_NAME STREQUAL "QNX")
++        list(APPEND TGFX_SHARED_LIBS dl)
++    endif ()
++    list(APPEND TGFX_COMPILE_OPTIONS -fPIC)
++    if (NOT CMAKE_SYSTEM_NAME STREQUAL "QNX")
++        list(APPEND TGFX_COMPILE_OPTIONS -pthread)
++    endif ()
+@@ -747,2 +747,37 @@
+-add_vendor_target(tgfx-vendor STATIC_VENDORS ${TGFX_STATIC_VENDORS} SHARED_VENDORS ${TGFX_SHARED_VENDORS})
+-find_vendor_libraries(tgfx-vendor STATIC TGFX_VENDOR_STATIC_LIBRARIES SHARED TGFX_VENDOR_SHARED_LIBRARIES)
++set(HWY_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
++set(HWY_ENABLE_EXAMPLES OFF CACHE BOOL "" FORCE)
++set(HWY_ENABLE_CONTRIB OFF CACHE BOOL "" FORCE)
++set(CMAKE_POSITION_INDEPENDENT_CODE ON)
++add_subdirectory(third_party/pathkit EXCLUDE_FROM_ALL)
++add_subdirectory(third_party/skcms EXCLUDE_FROM_ALL)
++add_subdirectory(third_party/highway EXCLUDE_FROM_ALL)
++set(PNG_SHARED OFF CACHE BOOL "" FORCE)
++set(PNG_LIBCONF_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libpng/scripts/pnglibconf.h.prebuilt" CACHE FILEPATH "" FORCE)
++set(AWK "")
++set(PNG_TESTS OFF CACHE BOOL "" FORCE)
++set(PNG_TOOLS OFF CACHE BOOL "" FORCE)
++set(ZLIB_INCLUDE_DIR "$ENV{QNX_TARGET}/usr/include" CACHE PATH "" FORCE)
++set(ZLIB_LIBRARY "$ENV{QNX_TARGET}/aarch64le/usr/lib/libz.a" CACHE FILEPATH "" FORCE)
++add_subdirectory(third_party/libpng EXCLUDE_FROM_ALL)
++foreach (dep BZIP2 BROTLI HARFBUZZ PNG ZLIB)
++    set(FT_DISABLE_${dep} ON CACHE BOOL "" FORCE)
++endforeach ()
++add_subdirectory(third_party/freetype EXCLUDE_FROM_ALL)
++set(ENABLE_SHARED OFF CACHE BOOL "" FORCE)
++set(WITH_SIMD OFF CACHE BOOL "" FORCE)
++set(WITH_TURBOJPEG OFF CACHE BOOL "" FORCE)
++add_subdirectory(third_party/libjpeg-turbo EXCLUDE_FROM_ALL)
++set(WEBP_BUILD_ANIM_UTILS OFF CACHE BOOL "" FORCE)
++set(WEBP_BUILD_CWEBP OFF CACHE BOOL "" FORCE)
++set(WEBP_BUILD_DWEBP OFF CACHE BOOL "" FORCE)
++set(WEBP_BUILD_GIF2WEBP OFF CACHE BOOL "" FORCE)
++set(WEBP_BUILD_IMG2WEBP OFF CACHE BOOL "" FORCE)
++set(WEBP_BUILD_VWEBP OFF CACHE BOOL "" FORCE)
++set(WEBP_BUILD_WEBPINFO OFF CACHE BOOL "" FORCE)
++set(WEBP_BUILD_WEBPMUX OFF CACHE BOOL "" FORCE)
++set(WEBP_BUILD_LIBWEBPMUX OFF CACHE BOOL "" FORCE)
++set(WEBP_BUILD_EXTRAS OFF CACHE BOOL "" FORCE)
++add_subdirectory(third_party/libwebp EXCLUDE_FROM_ALL)
++set(TGFX_VENDOR_STATIC_LIBRARIES pathkit skcms hwy png_static freetype jpeg-static
++    webp webpdemux sharpyuv)
++add_custom_target(tgfx-vendor DEPENDS ${TGFX_VENDOR_STATIC_LIBRARIES})
+--- a/third_party/vendor_tools/vendor.cmake
++++ b/third_party/vendor_tools/vendor.cmake
+@@ -105,0 +106,18 @@
++    if (CMAKE_SYSTEM_NAME STREQUAL "QNX")
++        set(archive "$<TARGET_FILE:${target}>")
++        set(script "${CMAKE_CURRENT_BINARY_DIR}/${target}-merge.mri")
++        set(commands "CREATE ${archive}.merged\nADDLIB ${archive}\n")
++        foreach (lib IN LISTS ARGN)
++            if (TARGET ${lib})
++                set(lib "$<TARGET_FILE:${lib}>")
++            endif ()
++            string(APPEND commands "ADDLIB ${lib}\n")
++        endforeach ()
++        file(GENERATE OUTPUT "${script}" CONTENT "${commands}SAVE\nEND\n")
++        add_custom_command(TARGET ${target} POST_BUILD
++            COMMAND "${CMAKE_COMMAND}" -DAR=${CMAKE_AR} -DSCRIPT=${script}
++                    -P "${VENDOR_TOOLS_DIR}/qnx-merge.cmake"
++            COMMAND "${CMAKE_COMMAND}" -E rename "${archive}.merged" "${archive}"
++            VERBATIM)
++        return()
++    endif ()
+@@ -238 +256,3 @@
+-if (WIN32)
++if (CMAKE_SYSTEM_NAME STREQUAL "QNX")
++    # Source dependencies are staged by the QNX build script.
++elseif (WIN32)
+--- /dev/null
++++ b/third_party/vendor_tools/qnx-merge.cmake
+@@ -0,0 +1,4 @@
++execute_process(COMMAND "${AR}" -M INPUT_FILE "${SCRIPT}" RESULT_VARIABLE result)
++if (NOT result EQUAL 0)
++    message(FATAL_ERROR "QNX archive merge failed: ${result}")
++endif ()
