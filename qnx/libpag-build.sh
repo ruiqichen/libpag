@@ -113,10 +113,10 @@ cp "$tgfx_deps/libjpeg-turbo/LICENSE.md" "$staging_sdk/licenses/libjpeg-turbo.tx
 cp "$tgfx_deps/libjpeg-turbo/README.ijg" "$staging_sdk/licenses/libjpeg-turbo-ijg.txt"
 
 mkdir -p "$sdk_dir/include" "$sdk_dir/lib" "$sdk_dir/licenses"
-rm -rf -- "$sdk_dir/include/pag" "$sdk_dir/licenses"
+rm -rf -- "$sdk_dir/include/pag"
 mv "$staging_sdk/include/pag" "$sdk_dir/include/pag"
 mv "$staging_sdk/lib/libpag.a" "$sdk_dir/lib/libpag.a"
-mv "$staging_sdk/licenses" "$sdk_dir/licenses"
+mv "$staging_sdk/licenses/"*.txt "$sdk_dir/licenses/"
 mv "$staging_sdk/BUILD_INFO.txt" "$sdk_dir/BUILD_INFO.txt"
 rm -rf -- "$staging_sdk"
 trap - EXIT
